@@ -1,18 +1,9 @@
-# mino-releases
+# Mino 安装包
 
-Mino 桌面端安装包的**唯一收口仓**：构建 + 发布同仓，GitHub Releases 即官网
-`mino.baby/downloads/` 与自动更新 feed `download.mino.baby/dsh-desk/feeds/` 的上游
-（服务器 cron 按资产清单+digest 镜像到 /var/www/mino-releases）。
+桌面源码由 694410194/mino-agent 的 master 提供。先在 694410194/mino-build 运行 agent-build，指定源码与插件主线完整提交号并选中 packages。检查 Linux 回归、Windows x64 和 macOS arm64 三项结果。
 
-- **构建**：Actions → `mac-build` / `win-build` → Run workflow。
-  公仓吃免费 runner；产品源码不公开——deploy key（mino-agent 只读部署密钥）
-  checkout `694410194/mino-agent` 的 BASE+format-patch 备份，与公开上游重建产品树。
-  secrets：`MAC_BUILD_SSH_KEY`（私钥）、`MAC_BUILD_KNOWN_HOSTS`。
-- **发布**：同一 dispatch 勾选 `publish` + 填 `version` 即可——构建成功后
-  publish 作业把产物改名（dmg/exe→`Mino-Setup-<v>.<ext>`，zip/blockmap/yml 保原名，
-  stable→nightly 通道复制）传 `v<version>` release，逐件核 GitHub digest 后才公开。
-  已发布版本只能追加新资产，不覆盖既有安装包。
-- 本仓还承载 minosvc 服务端二进制通道（`svc-*` tag，手动部署，与 v* 产品线互不干扰）。
-- **新仓 workflow 不索引坑**：若 Actions 列表为空（`total_count:0`），改 workflow
-  文件任意一行推送即强制重索引（GitHub 已知 bug，空 commit 无效）。
-- Windows 本机备胎链：mino-deploy `scripts/build-win-x64-release.sh` + 树外 worktree。
+在本仓 main 运行 Desktop delivery，填写同一次成功构建的编号和不含 v 的版本号。默认只验包。核对构建仓、工作流、版本、源码与插件提交、两份压缩包的 SHA-256、各文件的 SHA-512、更新清单及官网所需文件名。构建产物过期后须重新构建。
+
+取得发版授权后再选 publish。已有草稿、发行或同名标签会阻止上传。两端共同进入一个新草稿，回读所有资产摘要后才公开，再按平台调用 cos-publish。cos-push-test 会真实写入分发环境，只在获批后执行。
+
+本仓还承载服务端 svc-* 和 nginx 发行，桌面流程只创建 v<版本号>。

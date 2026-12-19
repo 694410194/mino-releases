@@ -1,0 +1,56 @@
+name: Desktop delivery
+run-name: Desktop ${{ inputs.version }} from build ${{ inputs.build_run }} publish=${{ inputs.publish }}
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful agent-build run ID in 694410194/mino-build
+        required: true
+      version:
+        description: Exact desktop version without v
+        required: true
+      publish:
+        description: Publish a new release and mirror both platforms
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: desktop-delivery-${{ inputs.version }}
+  cancel-in-progress: false
+jobs:
+  delivery:
+    if: github.repository == '694410194/mino-releases' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test delivery rules offline
+        run: python3 -B -m unittest discover -s scripts
+      - name: Verify both packages and publish only when requested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.build_run }}
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: python3 -B scripts/desktop.py "$RUN_ID" "$VERSION" "$PUBLISH"
+  mirror:
+    if: inputs.publish
+    needs: delivery
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [win, mac]
+    uses: ./.github/workflows/cos-publish.yml
+    permissions:
+      contents: write
+    with:
+      version: ${{ inputs.version }}
+      platform: ${{ matrix.platform }}
+    secrets: inherit

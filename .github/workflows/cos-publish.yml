@@ -1,7 +1,7 @@
 name: cos-publish
 
 # 桌面发布资产 → 私有 COS（CDN 回源）的可复用发布作业。
-# win-build / mac-build 的 publish 之后调用本 workflow；cos-push-test 可无构建独立演练。
+# desktop 同次交件发布后按平台调用。cos-push-test 可独立演练。
 # 语义：以 release 资产清单为准做镜像同步——下载+digest 校验→推桶（二进制先、yml 后）
 # →逐键 stat 断言→按本平台分域剪枝旧版→PurgeUrlsCache 刷 feed。幂等，可重跑。
 
