@@ -11,7 +11,7 @@ from zipfile import ZipFile
 
 import yaml
 
-from desktop import BUILD, check_run, publish, stage, verify, verify_embedded
+from desktop import BUILD, check_run, publish, stage, verify, verify_embedded, verify_jobs
 
 
 class Delivery(unittest.TestCase):
@@ -24,6 +24,16 @@ class Delivery(unittest.TestCase):
                         head_sha='c'*40, conclusion='success',
                         display_title=f"agent {'a'*40} plugins={'b'*40} packages=true")
         self.revisions = check_run(self.run, '12')
+
+    def test_build_gates(self):
+        jobs = [dict(name=name, conclusion='success') for name in
+                ['revisions', 'Agent / checks', 'Agent / win-x64', 'Agent / mac-arm64']]
+        verify_jobs(jobs)
+        for job in jobs:
+            with self.assertRaises(ValueError):
+                verify_jobs([other for other in jobs if other is not job])
+            with self.assertRaises(ValueError):
+                verify_jobs([{**other, 'conclusion': 'skipped'} if other is job else other for other in jobs])
 
     def test_reject_other_source(self):
         for change in [dict(id=13), dict(head_branch='test'), dict(conclusion='failure'),

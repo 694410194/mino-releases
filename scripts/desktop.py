@@ -112,14 +112,18 @@ def verify_embedded(output, target, version, seven='7z'):
             'Invalid embedded updater configuration')
 
 
+def verify_jobs(jobs):
+    required = {'revisions', 'Agent / checks', *('Agent / ' + target for target in TARGETS)}
+    require(required.issubset({job['name'] for job in jobs}) and
+            all(job['conclusion'] == 'success' for job in jobs), 'Missing or failed build check')
+
+
 def verify(run_id, version, output):
     require(re.fullmatch('[1-9][0-9]*', run_id) and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version), 'Invalid inputs')
     base = f'repos/{BUILD}/actions'
     run = f'{base}/runs/{run_id}'
     revisions = check_run(read_api(run), run_id)
-    jobs = read_api(run + '/jobs')['jobs']
-    require({job['name'] for job in jobs if job['conclusion'] == 'success'} ==
-            {'Agent / ' + target for target in ('checks', *TARGETS)}, 'Missing platform check')
+    verify_jobs(read_api(run + '/jobs')['jobs'])
     artifacts = read_api(run + '/artifacts')['artifacts']
     output.mkdir()
     with tempfile.TemporaryDirectory() as tmp:
