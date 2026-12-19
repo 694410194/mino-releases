@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import json
+import plistlib
 import re
 import shutil
 import subprocess
@@ -85,6 +86,32 @@ def stage(archive, target, version, revisions, output):
     shutil.copyfile(path, output / feed.replace('stable', 'nightly'))
 
 
+def verify_embedded(output, target, version, seven='7z'):
+    if target == 'mac-arm64':
+        with ZipFile(output / f'mino-{version}-mac-arm64-unsigned.zip') as mac:
+            prefix = 'Mino.app/Contents/'
+            info = plistlib.loads(mac.read(prefix + 'Info.plist'))
+            require(info['CFBundleShortVersionString'] == version, 'Invalid macOS application version')
+            config = mac.read(prefix + 'Resources/app-update.yml')
+    else:
+        require(target == 'win-x64', 'Unknown platform')
+        with tempfile.TemporaryDirectory() as tmp:
+            def extract(archive, *entries):
+                subprocess.run([seven, 'e', str(archive), '-o' + tmp, '-y', *entries],
+                               stdout=subprocess.DEVNULL, check=True)
+            extract(output / f'Mino-Setup-{version}.exe', '$PLUGINSDIR/app-64.7z')
+            extract(Path(tmp) / 'app-64.7z', 'resources/app-update.yml', 'Mino.exe')
+            details = subprocess.check_output([seven, 'l', '-slt', str(Path(tmp) / 'Mino.exe')])
+            lines = details.decode('utf-8', 'replace').splitlines()
+            require('ProductName: Mino' in lines and 'FileVersion: ' + version in lines,
+                    'Unexpected Windows application name or version')
+            config = (Path(tmp) / 'app-update.yml').read_bytes()
+    updater = yaml.safe_load(config)
+    require(updater.get('provider') == 'generic' and updater.get('channel') == 'stable'
+            and updater.get('url') == f'https://download.mino.baby/dsh-desk/feeds/{target}/',
+            'Invalid embedded updater configuration')
+
+
 def verify(run_id, version, output):
     require(re.fullmatch('[1-9][0-9]*', run_id) and re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version), 'Invalid inputs')
     base = f'repos/{BUILD}/actions'
@@ -104,6 +131,7 @@ def verify(run_id, version, output):
                 subprocess.run(['gh', 'api', f"{base}/artifacts/{artifact['id']}/zip"], stdout=handle, check=True)
             require('sha256:' + digest(archive).hexdigest() == artifact['digest'], 'Bad archive digest')
             stage(archive, target, version, revisions, output)
+            verify_embedded(output, target, version)
             print('Verified', target, artifact['digest'], revisions, flush=True)
 
 

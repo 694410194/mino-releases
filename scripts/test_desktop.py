@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import plistlib
 from pathlib import Path
 import subprocess
 import tempfile
@@ -10,7 +11,7 @@ from zipfile import ZipFile
 
 import yaml
 
-from desktop import BUILD, check_run, publish, stage, verify
+from desktop import BUILD, check_run, publish, stage, verify, verify_embedded
 
 
 class Delivery(unittest.TestCase):
@@ -67,6 +68,21 @@ class Delivery(unittest.TestCase):
             stage(self.package(target), target, '1.0.0', dict(self.revisions, build='d'*40), self.root)
         with self.assertRaisesRegex(ValueError, 'Payload mismatch'):
             stage(self.package(target, bad=True), target, '1.0.0', self.revisions, self.root)
+
+    def test_embedded_updater_and_missing_tool(self):
+        prefix = 'Mino.app/Contents/'
+        for platform in ('mac-arm64', 'win-x64'):
+            with ZipFile(self.root / 'mino-1.0.0-mac-arm64-unsigned.zip', 'w') as bundle:
+                bundle.writestr(prefix + 'Info.plist', plistlib.dumps(dict(CFBundleShortVersionString='1.0.0')))
+                bundle.writestr(prefix + 'Resources/app-update.yml', yaml.safe_dump(dict(
+                    provider='generic', channel='stable', url=f'https://download.mino.baby/dsh-desk/feeds/{platform}/')))
+            if platform == 'mac-arm64':
+                verify_embedded(self.root, 'mac-arm64', '1.0.0')
+            else:
+                with self.assertRaisesRegex(ValueError, 'updater'):
+                    verify_embedded(self.root, 'mac-arm64', '1.0.0')
+        with self.assertRaises(FileNotFoundError):
+            verify_embedded(self.root, 'win-x64', '1.0.0', str(self.root / 'missing-tool'))
 
     def test_no_writes_on_failed_api_or_repeated_version(self):
         with patch('desktop.github', side_effect=subprocess.CalledProcessError(1, 'gh')) as gh:
